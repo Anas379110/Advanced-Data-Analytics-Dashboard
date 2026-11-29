@@ -1,7 +1,7 @@
 # Advanced Data Analytics Dashboard
 **Advanced Data Analytics Dashboard** · Category: Frontend
 
-> Private client work — the source code is not public.
+> The source code is not published in this repository.
 
 ## Project Overview
 Interactive dashboard with more than 15 D3.js chart types and real-time streaming.
