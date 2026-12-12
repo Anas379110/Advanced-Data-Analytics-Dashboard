@@ -2,6 +2,7 @@ import { useEffect, useId, useState } from 'react';
 import { arc, area, curveStepAfter, hierarchy, line, pie, quantileSorted, scaleBand, scaleLinear, treemap } from 'd3';
 import { STRINGS, dir, type Lang } from './i18n';
 import { useMetricStream } from './useMetricStream';
+import { WidgetLayout } from './WidgetLayout';
 
 const rows = [
   { en: 'Monday', ar: 'الاثنين', value: 420 },
@@ -155,11 +156,11 @@ export default function App() {
         </div>
       </header>
       <main className="mx-auto max-w-5xl space-y-4 p-5 md:py-8">
-        <div className="grid gap-4 sm:grid-cols-2">
+        <WidgetLayout lang={lang} widgets={{ summary: <div className="grid gap-4 sm:grid-cols-2">
           <div className="rounded-xl bg-indigo-950 p-5 text-white"><div className="flex flex-wrap items-center justify-between gap-2"><p className="text-sm text-indigo-100">{c.total}</p><span className="rounded-full border border-indigo-300 px-2 py-0.5 text-xs text-white">{c.badge}</span></div><p className="mt-1 text-3xl font-bold">{n.format(rows.reduce((sum, r) => sum + r.value, 0))}</p></div>
           <div className="rounded-xl border border-slate-200 bg-white p-5"><div className="flex flex-wrap items-center justify-between gap-2"><p className="text-sm text-slate-600">{c.peak}</p><span className="rounded-full bg-indigo-50 px-2 py-0.5 text-xs text-indigo-900">{c.badge}</span></div><p className="mt-1 text-3xl font-bold text-indigo-950">{rows.reduce((peak, row) => row.value > peak.value ? row : peak)[lang]}</p></div>
-        </div>
-        <section aria-labelledby="metric-title" className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
+        </div>,
+        charts: <section aria-labelledby="metric-title" className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
           <span className="inline-block rounded-full bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-900">{c.sample}</span>
           <h2 id="metric-title" className="mt-2 text-2xl font-bold text-indigo-950">{c.metric}</h2>
           <p className="text-sm text-slate-600">{c.intro}</p>
@@ -174,8 +175,8 @@ export default function App() {
             <summary className="cursor-pointer rounded-lg px-3 py-3 text-sm font-semibold text-indigo-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-700">{c.data}</summary>
             <table aria-label={c.data} className="w-full text-start text-sm"><thead className="bg-slate-100"><tr><th scope="col" className="p-2 text-start">{c.day}</th><th scope="col" className="p-2 text-start">{c.value}</th>{mode === 'scatter' && <th scope="col" className="p-2 text-start">{streamCopy[lang].latency}</th>}</tr></thead><tbody>{rows.map((r, i) => <tr key={r.en} className="border-t border-slate-200"><th scope="row" className="p-2 text-start font-normal">{r[lang]}</th><td className="p-2">{n.format(r.value)}</td>{mode === 'scatter' && <td className="p-2">{n.format(sampleLatency[i])}</td>}</tr>)}</tbody></table>
           </details>
-        </section>
-        <SampleStream lang={lang} />
+        </section>,
+        stream: <SampleStream lang={lang} /> }} />
       </main>
     </div>
   );
