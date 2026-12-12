@@ -2,7 +2,7 @@ name: docker
 
 on:
   push:
-    branches: [build/fe-dashboard-clean, build/fe-dashboard-gallery, main]
+    branches: [build/fe-dashboard-clean, build/fe-dashboard-gallery, build/analytics-preview, main]
   workflow_dispatch:
 
 jobs:
