@@ -1,5 +1,5 @@
 import { useEffect, useId, useState } from 'react';
-import { arc, area, line, pie, scaleBand, scaleLinear } from 'd3';
+import { arc, area, curveStepAfter, line, pie, scaleBand, scaleLinear } from 'd3';
 import { STRINGS, dir, type Lang } from './i18n';
 import { useMetricStream } from './useMetricStream';
 
@@ -12,11 +12,11 @@ const rows = [
   { en: 'Saturday', ar: 'السبت', value: 650 },
   { en: 'Sunday', ar: 'الأحد', value: 810 },
 ];
-const modes = ['line', 'bar', 'area', 'donut'] as const;
+const modes = ['line', 'bar', 'area', 'donut', 'step', 'horizontal', 'lollipop', 'radar'] as const;
 type Mode = (typeof modes)[number];
 const copy = {
-  en: { charts: 'Chart gallery', metric: 'Daily requests', sample: 'Sample data · Not live', badge: 'Sample data', data: 'Daily requests data table', day: 'Day', value: 'Requests', total: 'Total requests', peak: 'Busiest day', modes: ['Line', 'Bars', 'Area', 'Donut'], intro: 'Switch between four views of the same seven days.' },
-  ar: { charts: 'معرض المخططات', metric: 'الطلبات اليومية', sample: 'بيانات عينة وليست بثًا مباشرًا', badge: 'بيانات عينة', data: 'جدول بيانات الطلبات اليومية', day: 'اليوم', value: 'الطلبات', total: 'إجمالي الطلبات', peak: 'اليوم الأكثر نشاطًا', modes: ['خطي', 'أعمدة', 'مساحة', 'حلقي'], intro: 'قارن أربعة عروض للبيانات نفسها على مدار سبعة أيام.' },
+  en: { charts: 'Chart gallery', metric: 'Daily requests', sample: 'Sample data · Not live', badge: 'Sample data', data: 'Daily requests data table', day: 'Day', value: 'Requests', total: 'Total requests', peak: 'Busiest day', modes: ['Line', 'Bars', 'Area', 'Donut', 'Step', 'Horizontal bars', 'Lollipop', 'Radar'], intro: 'Compare eight views of the same seven days.' },
+  ar: { charts: 'معرض المخططات', metric: 'الطلبات اليومية', sample: 'بيانات عينة وليست بثًا مباشرًا', badge: 'بيانات عينة', data: 'جدول بيانات الطلبات اليومية', day: 'اليوم', value: 'الطلبات', total: 'إجمالي الطلبات', peak: 'اليوم الأكثر نشاطًا', modes: ['خطي', 'أعمدة', 'مساحة', 'حلقي', 'درجي', 'أشرطة أفقية', 'نقاط بسيقان', 'رادار'], intro: 'قارن ثمانية عروض للبيانات نفسها على مدار سبعة أيام.' },
 };
 const ink = ['#4338ca', '#0e7490', '#15803d', '#a16207', '#be185d', '#6d28d9', '#334155'];
 
@@ -31,18 +31,43 @@ function Plot({ mode, lang }: { mode: Mode; lang: Lang }) {
   const wedges = pie<number>().sort(null)(rows.map(r => r.value));
   const ring = arc<(typeof wedges)[number]>().innerRadius(51).outerRadius(94).padAngle(.02);
   const loc = copy[lang];
+  const label = (i: number) => lang === 'en' ? rows[i].en.slice(0, 3) : n.format(i + 1);
+  const horizontalX = scaleLinear().domain([0, 900]).range([66, 548]);
+  const horizontalY = scaleBand<number>().domain(rows.map((_, i) => i)).range([13, 208]).padding(.26);
+  const radialPoint = (i: number, r: number) => {
+    const a = (lang === 'ar' ? -1 : 1) * i / rows.length * 2 * Math.PI - Math.PI / 2;
+    return [286 + Math.cos(a) * r, 118 + Math.sin(a) * r] as const;
+  };
+  const radialPolygon = (distance: (i: number) => number) => rows.map((_, i) => radialPoint(i, distance(i)).join(',')).join(' ');
   return <svg role="img" aria-labelledby={id} viewBox="0 0 572 248" className="chart-plot mx-auto block w-full max-w-3xl" style={{ direction: 'ltr' }}>
     <title id={id}>{loc.metric} / {loc.modes[modes.indexOf(mode)]}</title>
-    {mode === 'donut' ? <g transform="translate(286 124)">{wedges.map((w, i) => <path key={i} d={ring(w) ?? undefined} fill={ink[i]} />)}</g> : <>
+    {mode === 'horizontal' ? <>
+      {[0, 300, 600, 900].map(tick => <g key={tick}>
+        <line x1={horizontalX(tick)} x2={horizontalX(tick)} y1="12" y2="213" stroke="#cbd5e1" />
+        <text x={horizontalX(tick)} y="237" textAnchor="middle" fill="#334155" className="chart-axis-label">{n.format(tick)}</text>
+      </g>)}
+      {rows.map((r, i) => <g key={r.en}>
+        <rect x="66" y={horizontalY(i)} width={horizontalX(r.value) - 66} height={horizontalY.bandwidth()} rx="4" fill="#4338ca" />
+        <text x="58" y={(horizontalY(i) ?? 0) + horizontalY.bandwidth() / 2} textAnchor="end" dominantBaseline="middle" fill="#334155" className="chart-axis-label">{label(i)}</text>
+      </g>)}
+    </> : mode === 'radar' ? <>
+      {[26, 55, 84].map(r => <polygon key={r} points={radialPolygon(() => r)} fill="none" stroke="#94a3b8" />)}
+      {rows.map((row, i) => {const [x, y] = radialPoint(i, 84); const [lx, ly] = radialPoint(i, 103); return <g key={row.en}>
+        <line x1="286" y1="118" x2={x} y2={y} stroke="#94a3b8" />
+        <text x={lx} y={ly} textAnchor="middle" dominantBaseline="middle" fill="#334155" className="chart-axis-label">{label(i)}</text>
+      </g>;})}
+      <polygon points={radialPolygon(i => rows[i].value / 900 * 84)} fill="#a5b4fc" fillOpacity=".65" stroke="#4338ca" strokeWidth="4" />
+    </> : mode === 'donut' ? <g transform="translate(286 124)">{wedges.map((w, i) => <path key={i} d={ring(w) ?? undefined} fill={ink[i]} />)}</g> : <>
       {[0, 300, 600, 900].map(tick => <g key={tick}>
         <line x1="66" x2="548" y1={y(tick)} y2={y(tick)} stroke="#cbd5e1" />
         <text x="58" y={y(tick)} textAnchor="end" dominantBaseline="middle" fill="#334155" className="chart-axis-label">{n.format(tick)}</text>
       </g>)}
       {mode === 'area' && <path d={fill(rows) ?? undefined} fill="#c7d2fe" />}
-      {mode !== 'bar' && <path d={path(rows) ?? undefined} fill="none" stroke="#4338ca" strokeWidth="4" />}
+      {(mode === 'line' || mode === 'area' || mode === 'step') && <path d={(mode === 'step' ? path.curve(curveStepAfter)(rows) : path(rows)) ?? undefined} fill="none" stroke="#4338ca" strokeWidth="4" />}
       {rows.map((r, i) => <g key={r.en}>
+        {mode === 'lollipop' && <line x1={px(i)} x2={px(i)} y1={y(0)} y2={y(r.value)} stroke="#4338ca" strokeWidth="3" />}
         {mode === 'bar' ? <rect x={x(i)} y={y(r.value)} width={x.bandwidth()} height={y(0) - y(r.value)} rx="4" fill="#4338ca" /> : <circle cx={px(i)} cy={y(r.value)} r="5" fill="#4338ca" />}
-        <text x={px(i)} y="237" textAnchor="middle" fill="#334155" className="chart-axis-label">{lang === 'en' ? r.en.slice(0, 3) : n.format(i + 1)}</text>
+        <text x={px(i)} y="237" textAnchor="middle" fill="#334155" className="chart-axis-label">{label(i)}</text>
       </g>)}
     </>}
   </svg>;
