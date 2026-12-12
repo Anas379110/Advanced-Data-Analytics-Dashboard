@@ -1,5 +1,5 @@
 import { useEffect, useId, useState } from 'react';
-import { arc, area, curveStepAfter, line, pie, scaleBand, scaleLinear } from 'd3';
+import { arc, area, curveStepAfter, hierarchy, line, pie, quantileSorted, scaleBand, scaleLinear, treemap } from 'd3';
 import { STRINGS, dir, type Lang } from './i18n';
 import { useMetricStream } from './useMetricStream';
 
@@ -12,11 +12,12 @@ const rows = [
   { en: 'Saturday', ar: 'السبت', value: 650 },
   { en: 'Sunday', ar: 'الأحد', value: 810 },
 ];
-const modes = ['line', 'bar', 'area', 'donut', 'step', 'horizontal', 'lollipop', 'radar'] as const;
+const sampleLatency = [91, 84, 102, 120, 111, 98, 132];
+const modes = ['line', 'bar', 'area', 'donut', 'step', 'horizontal', 'lollipop', 'radar', 'histogram', 'waterfall', 'heatmap', 'rank', 'box', 'treemap', 'scatter', 'ecdf'] as const;
 type Mode = (typeof modes)[number];
 const copy = {
-  en: { charts: 'Chart gallery', metric: 'Daily requests', sample: 'Sample data · Not live', badge: 'Sample data', data: 'Daily requests data table', day: 'Day', value: 'Requests', total: 'Total requests', peak: 'Busiest day', modes: ['Line', 'Bars', 'Area', 'Donut', 'Step', 'Horizontal bars', 'Lollipop', 'Radar'], intro: 'Compare eight views of the same seven days.' },
-  ar: { charts: 'معرض المخططات', metric: 'الطلبات اليومية', sample: 'بيانات عينة وليست بثًا مباشرًا', badge: 'بيانات عينة', data: 'جدول بيانات الطلبات اليومية', day: 'اليوم', value: 'الطلبات', total: 'إجمالي الطلبات', peak: 'اليوم الأكثر نشاطًا', modes: ['خطي', 'أعمدة', 'مساحة', 'حلقي', 'درجي', 'أشرطة أفقية', 'نقاط بسيقان', 'رادار'], intro: 'قارن ثمانية عروض للبيانات نفسها على مدار سبعة أيام.' },
+  en: { charts: 'Chart gallery', metric: 'Daily requests', sample: 'Sample data · Not live', badge: 'Sample data', data: 'Daily requests data table', day: 'Day', value: 'Requests', total: 'Total requests', peak: 'Busiest day', modes: ['Line', 'Bars', 'Area', 'Donut', 'Step', 'Horizontal bars', 'Lollipop', 'Radar', 'Histogram', 'Waterfall', 'Heatmap', 'Rank', 'Box plot', 'Treemap', 'Scatter', 'Cumulative share'], intro: 'Explore sixteen views of seven sample days.' },
+  ar: { charts: 'معرض المخططات', metric: 'الطلبات اليومية', sample: 'بيانات عينة وليست بثًا مباشرًا', badge: 'بيانات عينة', data: 'جدول بيانات الطلبات اليومية', day: 'اليوم', value: 'الطلبات', total: 'إجمالي الطلبات', peak: 'اليوم الأكثر نشاطًا', modes: ['خطي', 'أعمدة', 'مساحة', 'حلقي', 'درجي', 'أشرطة أفقية', 'نقاط بسيقان', 'رادار', 'مدرّج تكراري', 'تراكمي', 'خريطة حرارية', 'ترتيب', 'مخطط صندوقي', 'خريطة شجرية', 'مخطط مبعثر', 'النسبة التراكمية'], intro: 'استكشف ستة عشر عرضًا لسبعة أيام من بيانات العينة.' },
 };
 const ink = ['#4338ca', '#0e7490', '#15803d', '#a16207', '#be185d', '#6d28d9', '#334155'];
 
@@ -31,6 +32,7 @@ function Plot({ mode, lang }: { mode: Mode; lang: Lang }) {
   const wedges = pie<number>().sort(null)(rows.map(r => r.value));
   const ring = arc<(typeof wedges)[number]>().innerRadius(51).outerRadius(94).padAngle(.02);
   const loc = copy[lang];
+  const unit = mode === 'histogram' ? (lang === 'ar' ? 'الأيام لكل نطاق من ١٠٠ طلب' : 'Days per 100-request bin') : mode === 'waterfall' ? (lang === 'ar' ? 'مجموع الطلبات حتى اليوم' : 'Running total of requests') : null;
   const label = (i: number) => lang === 'en' ? rows[i].en.slice(0, 3) : n.format(i + 1);
   const horizontalX = scaleLinear().domain([0, 900]).range([66, 548]);
   const horizontalY = scaleBand<number>().domain(rows.map((_, i) => i)).range([13, 208]).padding(.26);
@@ -39,9 +41,46 @@ function Plot({ mode, lang }: { mode: Mode; lang: Lang }) {
     return [286 + Math.cos(a) * r, 118 + Math.sin(a) * r] as const;
   };
   const radialPolygon = (distance: (i: number) => number) => rows.map((_, i) => radialPoint(i, distance(i)).join(',')).join(' ');
+  const ranked = rows.map((row, i) => ({ ...row, i })).sort((a, b) => b.value - a.value);
+  const bins = [400, 500, 600, 700, 800].map(min => ({ min, count: rows.filter(r => r.value >= min && r.value < min + 100).length }));
+  const totalY = scaleLinear().domain([0, 4500]).range([213, 24]);
+  const binX = scaleBand<number>().domain(bins.map(b => b.min)).range([66, 548]).padding(.25);
+  const binY = scaleLinear().domain([0, 3]).range([213, 24]);
+  const sorted = ranked.map(r => r.value).reverse();
+  const quartiles = [0, .25, .5, .75, 1].map(k => horizontalX(quantileSorted(sorted, k) ?? 0));
+  type Tile = { children?: Tile[]; value?: number };
+  const tree = mode === 'treemap' ? treemap<Tile>().size([476, 174]).paddingInner(4)(hierarchy<Tile>({children: rows.map(r => ({value: r.value}))}).sum(r => r.value ?? 0)).leaves() : [];
+  const ratioY = scaleLinear().domain([0, 1]).range([213, 26]);
+  const latencyY = scaleLinear().domain([0, 160]).range([213, 26]);
   return <svg role="img" aria-labelledby={id} viewBox="0 0 572 248" className="chart-plot mx-auto block w-full max-w-3xl" style={{ direction: 'ltr' }}>
     <title id={id}>{loc.metric} / {loc.modes[modes.indexOf(mode)]}</title>
-    {mode === 'horizontal' ? <>
+    {unit && <desc>{unit}</desc>}
+    {mode === 'box' || mode === 'scatter' || mode === 'ecdf' ? <>
+      {[0, 300, 600, 900].map(k => <g key={k}><line x1={horizontalX(k)} x2={horizontalX(k)} y1="26" y2="213" stroke="#cbd5e1"/><text x={horizontalX(k)} y="237" textAnchor="middle" fill="#334155" className="chart-axis-label">{n.format(k)}</text></g>)}
+      {mode === 'box' ? <>
+        <line x1={quartiles[0]} x2={quartiles[4]} y1="118" y2="118" stroke="#4338ca" strokeWidth="4"/>
+        <rect x={quartiles[1]} y="86" width={quartiles[3]-quartiles[1]} height="64" fill="#c7d2fe" stroke="#4338ca" strokeWidth="4"/>
+        {[0, 2, 4].map(k => <line key={k} x1={quartiles[k]} x2={quartiles[k]} y1="86" y2="150" stroke="#4338ca" strokeWidth="4"/>)}
+      </> : mode === 'scatter' ? <>
+        {[0, 80, 160].map(k => <g key={k}><line x1="66" x2="548" y1={latencyY(k)} y2={latencyY(k)} stroke="#cbd5e1"/><text x="58" y={latencyY(k)} textAnchor="end" dominantBaseline="middle" fill="#334155" className="chart-axis-label">{n.format(k)}</text></g>)}
+        {rows.map((r,i) => <circle key={r.en} cx={horizontalX(r.value)} cy={latencyY(sampleLatency[i])} r="8" fill="#4338ca"/>)}
+      </> : <>
+        {[0, .5, 1].map(k => <g key={k}><line x1="66" x2="548" y1={ratioY(k)} y2={ratioY(k)} stroke="#cbd5e1"/><text x="58" y={ratioY(k)} textAnchor="end" dominantBaseline="middle" fill="#334155" className="chart-axis-label">{n.format(k * 100)}</text></g>)}
+        <path d={line<[number,number]>().curve(curveStepAfter)([[66,ratioY(0)],...sorted.map((v,i):[number,number]=>[horizontalX(v),ratioY((i+1)/sorted.length)]),[548,ratioY(1)]]) ?? undefined} fill="none" stroke="#4338ca" strokeWidth="4"/>
+      </>}
+    </> : mode === 'treemap' ? <>
+      {tree.map((r,i)=> <g key={i}><rect x={r.x0+62} y={r.y0+34} width={r.x1-r.x0} height={r.y1-r.y0} rx="4" fill={ink[i]}/><text x={(r.x0+r.x1)/2+62} y={(r.y0+r.y1)/2+34} textAnchor="middle" dominantBaseline="middle" fill="white" className="chart-axis-label">{label(i)}</text></g>)}
+    </> : mode === 'histogram' ? <>
+      {[0, 1, 2, 3].map(tick => <g key={tick}><line x1="66" x2="548" y1={binY(tick)} y2={binY(tick)} stroke="#cbd5e1" /><text x="58" y={binY(tick)} textAnchor="end" dominantBaseline="middle" fill="#334155" className="chart-axis-label">{n.format(tick)}</text></g>)}
+      {bins.map(b => <g key={b.min}><rect x={binX(b.min)} y={binY(b.count)} width={binX.bandwidth()} height={binY(0) - binY(b.count)} fill="#4338ca"/><text x={(binX(b.min) ?? 0) + binX.bandwidth() / 2} y="237" textAnchor="middle" fill="#334155" className="chart-axis-label">{n.format(b.min)}+</text></g>)}
+    </> : mode === 'waterfall' ? <>
+      {[0, 1500, 3000, 4500].map(tick => <g key={tick}><line x1="66" x2="548" y1={totalY(tick)} y2={totalY(tick)} stroke="#cbd5e1" /><text x="58" style={{ fontSize: 14 }} y={totalY(tick)} textAnchor="end" dominantBaseline="middle" fill="#334155" className="chart-axis-label">{n.format(tick / 1000)} {lang === 'ar' ? 'ألف' : 'k'}</text></g>)}
+      {rows.map((r, i) => { const start = rows.slice(0, i).reduce((sum, row) => sum + row.value, 0); return <g key={r.en}><rect x={x(i)} y={totalY(start + r.value)} width={x.bandwidth()} height={totalY(start) - totalY(start + r.value)} rx="3" fill="#4338ca"/><text x={px(i)} y="237" textAnchor="middle" fill="#334155" className="chart-axis-label">{label(i)}</text></g>;})}
+    </> : mode === 'heatmap' ? <>
+      {rows.map((r, i) => <g key={r.en}><rect x={px(i)-29} y="64" width="58" height="94" rx="5" fill="#312e81" fillOpacity={.34 + (r.value-420)/800}/><text x={px(i)} y="112" dominantBaseline="middle" textAnchor="middle" fill={r.value >= 650 ? 'white' : '#111827'} className="chart-axis-label">{n.format(r.value)}</text><text x={px(i)} y="188" textAnchor="middle" fill="#334155" className="chart-axis-label">{label(i)}</text></g>)}
+    </> : mode === 'rank' ? <>
+      {ranked.map((row, i) => { const yy = 29 + i * 29; return <g key={row.en}><line x1="66" x2="548" y1={yy} y2={yy} stroke="#cbd5e1"/><text x="58" y={yy} dominantBaseline="middle" textAnchor="end" fill="#334155" className="chart-axis-label">{label(row.i)}</text><circle cx={horizontalX(row.value)} cy={yy} r="8" fill="#4338ca"/><text x={horizontalX(row.value)-13} y={yy} textAnchor="end" dominantBaseline="middle" fill="#334155" className="chart-axis-label">{n.format(row.value)}</text></g>;})}
+    </> : mode === 'horizontal' ? <>
       {[0, 300, 600, 900].map(tick => <g key={tick}>
         <line x1={horizontalX(tick)} x2={horizontalX(tick)} y1="12" y2="213" stroke="#cbd5e1" />
         <text x={horizontalX(tick)} y="237" textAnchor="middle" fill="#334155" className="chart-axis-label">{n.format(tick)}</text>
@@ -100,6 +139,10 @@ export default function App() {
   const t = STRINGS[lang];
   const c = copy[lang];
   const n = new Intl.NumberFormat(lang);
+  const viewNotes = {
+    en: {scatter: 'Horizontal: requests. Vertical: sample latency (ms).', ecdf: 'Horizontal: requests. Vertical: percentage of days at or below the value.', box: 'Minimum, quartiles, median and maximum requests.', treemap: 'Tile area shows each day’s proportion of total requests.'},
+    ar: {scatter: 'الأفقي: الطلبات. الرأسي: زمن استجابة العينة بالمللي ثانية.', ecdf: 'الأفقي: الطلبات. الرأسي: نسبة الأيام التي لم تتجاوز القيمة.', box: 'أقل وأكبر عدد للطلبات مع الربيعات والوسيط.', treemap: 'مساحة كل مربّع تبيّن حصة اليوم من إجمالي الطلبات.'},
+  };
   useEffect(() => { document.documentElement.lang = lang; document.documentElement.dir = dir(lang); }, [lang]);
   return (
     <div dir={dir(lang)} className="min-h-screen bg-slate-100 text-slate-900">
@@ -123,11 +166,13 @@ export default function App() {
           <div role="group" aria-label={c.charts} className="my-4 flex flex-wrap gap-2">
             {modes.map((m, i) => <button key={m} type="button" aria-pressed={mode === m} onClick={() => setMode(m)} className={'min-h-11 rounded-lg border px-4 text-sm font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-700 ' + (mode === m ? 'border-indigo-900 bg-indigo-900 text-white' : 'border-slate-300 text-indigo-950')}>{c.modes[i]}</button>)}
           </div>
+          {(mode === 'histogram' || mode === 'waterfall') && <p className="text-sm text-slate-600">{mode === 'histogram' ? (lang === 'ar' ? 'عدد الأيام في كل نطاق من 100 طلب' : 'Number of days per 100-request range') : (lang === 'ar' ? 'مجموع الطلبات حتى كل يوم' : 'Running total of requests through each day')}</p>}
+          {(mode === 'scatter' || mode === 'ecdf' || mode === 'box' || mode === 'treemap') && <p className="text-sm text-slate-600">{viewNotes[lang][mode]}</p>}
           <Plot mode={mode} lang={lang} />
           {mode === 'donut' && <ul className="mt-3 flex flex-wrap justify-center gap-x-4 gap-y-2 text-xs text-slate-700">{rows.map((r, i) => <li key={r.en} className="flex items-center gap-2"><span aria-hidden="true" className="h-3 w-3 rounded-sm" style={{ background: ink[i] }} />{r[lang]} · {n.format(r.value)}</li>)}</ul>}
           <details className="mt-4 rounded-lg border border-slate-200">
             <summary className="cursor-pointer rounded-lg px-3 py-3 text-sm font-semibold text-indigo-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-700">{c.data}</summary>
-            <table aria-label={c.data} className="w-full text-start text-sm"><thead className="bg-slate-100"><tr><th scope="col" className="p-2 text-start">{c.day}</th><th scope="col" className="p-2 text-start">{c.value}</th></tr></thead><tbody>{rows.map(r => <tr key={r.en} className="border-t border-slate-200"><th scope="row" className="p-2 text-start font-normal">{r[lang]}</th><td className="p-2">{n.format(r.value)}</td></tr>)}</tbody></table>
+            <table aria-label={c.data} className="w-full text-start text-sm"><thead className="bg-slate-100"><tr><th scope="col" className="p-2 text-start">{c.day}</th><th scope="col" className="p-2 text-start">{c.value}</th>{mode === 'scatter' && <th scope="col" className="p-2 text-start">{streamCopy[lang].latency}</th>}</tr></thead><tbody>{rows.map((r, i) => <tr key={r.en} className="border-t border-slate-200"><th scope="row" className="p-2 text-start font-normal">{r[lang]}</th><td className="p-2">{n.format(r.value)}</td>{mode === 'scatter' && <td className="p-2">{n.format(sampleLatency[i])}</td>}</tr>)}</tbody></table>
           </details>
         </section>
         <SampleStream lang={lang} />
