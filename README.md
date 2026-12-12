@@ -1,12 +1,12 @@
 # Advanced Data Analytics Dashboard
 **Advanced Data Analytics Dashboard** · Category: Frontend
 
-> The source code is not published in this repository.
+> The repository contains the first implementation batch. It has not been deployed.
 
-## Project Overview
-Interactive dashboard with more than 15 D3.js chart types and real-time streaming.
+## Project target
+An interactive dashboard with more than 15 D3.js chart types and real-time streaming.
 
-## Highlights
+## Targets not yet verified
 - WCAG 2.1 AA accessible components
 - 97/100 Lighthouse with Virtual Scrolling
 - Customizable widget system with drag-and-drop
@@ -18,3 +18,9 @@ Frontend Developer: building interfaces, state management, API integration, perf
 React, TypeScript, D3.js, Chart.js, TanStack Query, Tailwind CSS, WebSockets, Recharts
 
 Details in [TECHSTACK.md](./TECHSTACK.md).
+
+## Implemented in batch 1
+
+- React and TypeScript application shell with English and Arabic (RTL) layouts.
+- Node serves the built app, `/health`, `/api/summary`, and `/ws`. The server generates the sample metrics; they are not external telemetry.
+- GitHub Actions runs the Docker build, including the frontend and server tests. Deployment is manual and has not started.
