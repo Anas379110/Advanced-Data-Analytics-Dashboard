@@ -3,6 +3,7 @@ import { arc, area, curveStepAfter, hierarchy, line, pie, quantileSorted, scaleB
 import { STRINGS, dir, type Lang } from './i18n';
 import { useMetricStream } from './useMetricStream';
 import { WidgetLayout } from './WidgetLayout';
+import { MetricHistory } from './MetricHistory';
 
 const rows = [
   { en: 'Monday', ar: 'الاثنين', value: 420 },
@@ -177,6 +178,7 @@ export default function App() {
           </details>
         </section>,
         stream: <SampleStream lang={lang} /> }} />
+        <MetricHistory lang={lang} />
       </main>
     </div>
   );
