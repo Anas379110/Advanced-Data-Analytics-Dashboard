@@ -17,7 +17,7 @@ describe('App shell', () => {
 
 it('switches charts and keeps the same accessible data table', () => {
   render(<App />);
-  for (const mode of ['Bars', 'Area', 'Donut', 'Line']) {
+  for (const mode of ['Bars', 'Area', 'Donut', 'Step', 'Horizontal bars', 'Lollipop', 'Radar', 'Line']) {
     const button = screen.getByRole('button', { name: mode });
     fireEvent.click(button);
     expect(button).toHaveAttribute('aria-pressed', 'true');
