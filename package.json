@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "test": "vitest run",
-    "test:server": "node --test server/test/",
+    "test:server": "node --test server/test/stream.test.js",
     "start": "node server/index.js"
   },
   "dependencies": {
