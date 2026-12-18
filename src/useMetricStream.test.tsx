@@ -34,3 +34,23 @@ it('connects to the site endpoint, clears stale numbers, reconnects, and shuts d
   act(() => vi.advanceTimersByTime(25000));
   expect(TestSocket.opened).toHaveLength(2);
 });
+
+it('does not present repeated or older samples as fresh or extend the no-data deadline', () => {
+  vi.useFakeTimers();
+  vi.stubGlobal('WebSocket', TestSocket);
+  const {result, unmount} = renderHook(useMetricStream);
+  const first = TestSocket.opened[0];
+  act(() => first.onmessage?.({data: JSON.stringify(data)}));
+  act(() => vi.advanceTimersByTime(7000));
+  act(() => first.onmessage?.({data: JSON.stringify({...data, requestsPerSec: 99})}));
+  act(() => first.onmessage?.({data: JSON.stringify({...data, ts: data.ts - 1, requestsPerSec: 88})}));
+  expect(result.current).toEqual({status: 'active', sample: data});
+  act(() => vi.advanceTimersByTime(1000));
+  expect(result.current).toEqual({status: 'retrying', sample: null});
+  act(() => vi.advanceTimersByTime(1000));
+  const second = TestSocket.opened[1];
+  const afterRestart = {...data, ts: 1000};
+  act(() => second.onmessage?.({data: JSON.stringify(afterRestart)}));
+  expect(result.current).toEqual({status: 'active', sample: afterRestart});
+  unmount();
+});
