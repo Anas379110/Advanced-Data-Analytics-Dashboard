@@ -30,6 +30,7 @@ export function useMetricStream() {
       if (stopped) return;
       const ws = new WebSocket(url);
       socket = ws;
+      let latestTimestamp: number | undefined;
       const armDeadline = () => {
         clearDeadline();
         deadline = window.setTimeout(() => ws.close(), 8000);
@@ -38,6 +39,9 @@ export function useMetricStream() {
       ws.onmessage = ({data}) => {
         const sample = parseMetric(data);
         if (stopped || socket !== ws || !sample) return;
+        // An older or duplicate frame is not evidence that the stream is fresh.
+        if (latestTimestamp !== undefined && sample.ts <= latestTimestamp) return;
+        latestTimestamp = sample.ts;
         delay = 1000;
         armDeadline();
         setState({ status: 'active', sample });
